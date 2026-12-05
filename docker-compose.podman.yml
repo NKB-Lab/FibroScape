@@ -1,0 +1,26 @@
+# Rootless Podman overlay for FibroScape
+#
+# In rootless Podman, the default user namespace maps container UID 0 -> host UID
+# (e.g. 1000) and container UID 1000 -> a host subuid (e.g. 100999). Because
+# `postgres` and `nginx` run as `user: "${PG_UID:-1000}:${PG_GID:-1000}"`,
+# without `userns_mode: keep-id`:
+#   - `postgres` cannot access host-owned `0700` `./backend/database`
+#     (`chmod: Operation not permitted`, `[ -s "$PGDATA/PG_VERSION" ]` fails,
+#     triggering a bogus "Database is uninitialized / POSTGRES_PASSWORD" error)
+#     or write to `./data/postgres-logs`.
+#   - `nginx` cannot write to host-owned `0755` `./data/nginx-cache` or
+#     `./data/nginx-logs`.
+#
+# `userns_mode: keep-id` maps container PG_UID:PG_GID directly to the host user
+# so bind mounts stay accessible and host-owned without running as UID 0.
+#
+# Usage on rootless Podman (or use `./scripts/manage.sh up --build`):
+#   docker compose -f docker-compose.yml -f docker-compose.podman.yml up -d --build
+# (Do NOT apply this overlay on Docker Engine, which does not support keep-id.)
+
+services:
+  postgres:
+    userns_mode: keep-id
+
+  nginx:
+    userns_mode: keep-id

@@ -94,20 +94,39 @@ else
     fail "backend/spatial_images/s1.webp missing"
 fi
 
-# 5. Docker Compose validation
-if command -v docker >/dev/null 2>&1; then
-    COMPOSE_ENV_ARGS=()
-    if [[ ! -f "${ENV_FILE}" ]]; then
-        COMPOSE_ENV_ARGS=(--env-file "${PROJECT_ROOT}/.env.example")
+# 5. Container Compose validation (supports Docker Engine and rootless Podman)
+COMPOSE_CMD=()
+if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+    COMPOSE_CMD=(docker compose)
+elif command -v podman >/dev/null 2>&1 && podman compose version >/dev/null 2>&1; then
+    COMPOSE_CMD=(podman compose)
+fi
+
+IS_ROOTLESS_PODMAN=false
+if [[ "$(id -u)" -ne 0 ]]; then
+    if [[ "${DOCKER_HOST:-}" == *podman* ]] \
+        || (command -v docker >/dev/null 2>&1 && docker info 2>&1 | grep -qi "podman") \
+        || (command -v podman >/dev/null 2>&1 && [[ ! -S /var/run/docker.sock ]]); then
+        IS_ROOTLESS_PODMAN=true
     fi
-    if docker compose "${COMPOSE_ENV_ARGS[@]}" config -q >/dev/null 2>&1; then
-        pass "docker compose config valid"
+fi
+
+if [[ "${#COMPOSE_CMD[@]}" -gt 0 ]]; then
+    COMPOSE_ENV_ARGS=(-f "${PROJECT_ROOT}/docker-compose.yml")
+    if [[ "${IS_ROOTLESS_PODMAN}" == true && -f "${PROJECT_ROOT}/docker-compose.podman.yml" ]]; then
+        COMPOSE_ENV_ARGS+=(-f "${PROJECT_ROOT}/docker-compose.podman.yml")
+    fi
+    if [[ ! -f "${ENV_FILE}" ]]; then
+        COMPOSE_ENV_ARGS=(--env-file "${PROJECT_ROOT}/.env.example" "${COMPOSE_ENV_ARGS[@]}")
+    fi
+    if "${COMPOSE_CMD[@]}" "${COMPOSE_ENV_ARGS[@]}" config -q >/dev/null 2>&1; then
+        pass "compose config valid (rootless_podman=${IS_ROOTLESS_PODMAN})"
     else
-        fail "docker compose config failed"
+        fail "compose config failed"
     fi
 
     # 6. Running container state & health probe
-    RUNNING_CONTAINERS="$(docker compose "${COMPOSE_ENV_ARGS[@]}" ps --status running --services 2>/dev/null || true)"
+    RUNNING_CONTAINERS="$("${COMPOSE_CMD[@]}" "${COMPOSE_ENV_ARGS[@]}" ps --status running --services 2>/dev/null || true)"
     if [[ -n "${RUNNING_CONTAINERS}" ]]; then
         for svc in postgres api frontend nginx anubis; do
             if grep -qx "${svc}" <<< "${RUNNING_CONTAINERS}"; then
@@ -125,7 +144,7 @@ if command -v docker >/dev/null 2>&1; then
                 pass "Health probe ${HEALTH_URL} returned HTTP 200 with status=ok"
             elif [[ "${HTTP_CODE}" == "200" ]]; then
                 warn "Health probe ${HEALTH_URL} returned HTTP 200 (possibly Anubis PoW challenge); checking internal nginx -> api health"
-                if docker compose "${COMPOSE_ENV_ARGS[@]}" exec -T nginx wget -qO- "http://127.0.0.1:8080${ROUTE}/api/health" 2>/dev/null | grep -q '"status":"ok"'; then
+                if "${COMPOSE_CMD[@]}" "${COMPOSE_ENV_ARGS[@]}" exec -T nginx wget -qO- "http://127.0.0.1:8080${ROUTE}/api/health" 2>/dev/null | grep -q '"status":"ok"'; then
                     pass "Internal nginx -> api health returned status=ok"
                 else
                     fail "Internal nginx -> api health failed"
@@ -137,10 +156,10 @@ if command -v docker >/dev/null 2>&1; then
             warn "curl not installed; skipped HTTP health probe"
         fi
     else
-        fail "Stack is not running (start with: docker compose up -d --build)"
+        fail "Stack is not running (start with: ./scripts/manage.sh up --build)"
     fi
 else
-    fail "docker CLI not found"
+    fail "Neither 'docker compose' nor 'podman compose' found"
 fi
 
 echo "=== Summary: ${FAILURES} failure(s), ${WARNINGS} warning(s) ==="

@@ -73,6 +73,8 @@ Outer Host Nginx (portals.d/fibroscape.conf, maintenance/fibroscape.html + .flag
 | `backend/spatial_images/` | 12 H&E tissue slide images (`s1.webp`..`s12.webp`, `.png`) mounted `:ro` into internal Nginx at `/srv/spatial_images` |
 | `frontend/` | Nuxt 3.17 + Vue 3.5 + Pinia + PrimeVue 4 + Tailwind 4 + ECharts/ECharts-GL SSR app (Bun build, Node 22 runtime) |
 | `docker-compose.yml` | Hardened 5-service stack (`postgres`, `api`, `frontend`, `nginx`, `anubis`) on isolated `fibroscape-network` |
+| `docker-compose.podman.yml` | Rootless Podman overlay adding `userns_mode: keep-id` for `postgres` and `nginx` (do not apply on Docker Engine) |
+| `scripts/manage.sh` | Runtime-aware lifecycle helper (auto-detects Docker vs rootless Podman and applies `docker-compose.podman.yml`) |
 | `docker/nginx/default.conf` | Internal Nginx config (rate limiting, CSP/security headers, API `proxy_cache`, spatial image alias, cache-clear deny) |
 | `docker/nginx/host-nginx-snippet.conf` | Outer-Nginx `portals.d/fibroscape.conf` template (`${HTTP_PORT}`, HSTS, 503 maintenance fallback) |
 | `docker/nginx/maintenance.html` | Self-contained HTTP 503 maintenance page (zero external URLs) |
@@ -105,6 +107,7 @@ Only `anubis` publishes a port to the host (`127.0.0.1:${HTTP_PORT}:8923`). Neve
 6. **Frontend performance invariants**: `frontend/stores/embeddings.js` keeps ~100k-cell arrays **outside Vue deep reactivity** (plain `Map` + plain arrays + `shallowRef` + `dataVersion` counter). Never add deep watchers over `scatterData` or spread 100k+ items into `Math.min(...arr)`.
 7. **API URL configuration**: `frontend/api/geneAPI.js` reads `useRuntimeConfig().public.API_BASE_URL` (default `/fibroscape/api`). Never hardcode LAN IPs (`10.10.6.80`, etc.).
 8. **Spatial media split**: `/fibroscape/media/s1.webp`..`s12.webp` come from `backend/spatial_images/` via internal Nginx regex location; `/fibroscape/media/tutorial_poster.jpg` comes from `frontend/public/media/` via Nuxt.
+9. **Rootless Podman userns mapping**: In rootless Podman, `user: "${PG_UID:-1000}:${PG_GID:-1000}"` maps to a host subuid unless `userns_mode: keep-id` is set, causing `postgres` to lose access to `0700` `backend/database` (`chmod: Operation not permitted` + false `Database is uninitialized / POSTGRES_PASSWORD` error) and `nginx` to lose write access to `data/nginx-*`. Always use `./scripts/manage.sh up --build` (or pass `-f docker-compose.yml -f docker-compose.podman.yml`) on rootless Podman; do **not** apply `docker-compose.podman.yml` on Docker Engine.
 
 ## Common Commands
 
@@ -113,7 +116,8 @@ Only `anubis` publishes a port to the host (`127.0.0.1:${HTTP_PORT}:8923`). Neve
 cp .env.example .env
 # Edit .env: set ANUBIS_ED25519_PRIVATE_KEY_HEX=$(openssl rand -hex 32) and optional CACHE_CLEAR_TOKEN
 
-# 2. Validate Compose config (no secrets required with .env.example)
+# 2. Validate Compose config (auto-detects Docker vs rootless Podman)
+./scripts/manage.sh validate
 docker compose --env-file .env.example config -q
 
 # 3. Sync outer host Nginx snippet & 503 maintenance page (test dry-run or live)
@@ -124,7 +128,9 @@ docker compose --env-file .env.example config -q
 ./scripts/check-production.sh
 
 # 5. Build and start stack (only when explicitly requested by user)
-docker compose up -d --build
+./scripts/manage.sh up --build
+# Or explicitly on rootless Podman:
+# docker compose -f docker-compose.yml -f docker-compose.podman.yml up -d --build
 
 # 6. Local development (outside Docker)
 # Backend:

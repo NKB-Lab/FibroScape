@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+data/.htpasswd
 
 # Runtime Nginx & PostgreSQL cache/logs (host dirs created with 0755)
 data/nginx-cache/
