@@ -194,6 +194,9 @@ services:
       ED25519_PRIVATE_KEY_HEX: "${ANUBIS_ED25519_PRIVATE_KEY_HEX:-}"
       DIFFICULTY: "${ANUBIS_DIFFICULTY:-4}"
       SERVE_ROBOTS_TXT: "false"
+      POLICY_FNAME: "/etc/anubis/botPolicies.yaml"
+    volumes:
+      - ./docker/anubis/botPolicies.yaml:/etc/anubis/botPolicies.yaml:ro
     depends_on:
       nginx:
         condition: service_healthy

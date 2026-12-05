@@ -1,0 +1,21 @@
+# Anubis default-deny bot policy for FibroScape (/fibroscape).
+#
+# Challenges every request regardless of User-Agent so non-JS clients
+# (curl, python-requests, scrapers, crawlers) cannot bypass PoW by
+# changing or omitting their User-Agent. Only the lightweight health-check
+# endpoints used by Gatus are exempted.
+
+bots:
+  - name: allow-healthcheck
+    path_regex: ^/fibroscape/(api/)?health(/db)?$
+    action: ALLOW
+
+  - name: challenge-all-default-deny
+    path_regex: ^/
+    action: CHALLENGE
+
+dnsbl: false
+
+status_codes:
+  CHALLENGE: 200
+  DENY: 403
