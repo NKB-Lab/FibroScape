@@ -1,0 +1,21 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Runtime Nginx & PostgreSQL cache/logs (host dirs created with 0755)
+data/nginx-cache/
+data/nginx-logs/
+data/postgres-logs/
+data/*.sqlite*
+
+# projectmem ephemeral runtime files (keep .projectmem/events.jsonl tracked)
+.projectmem/watch.pid
+.projectmem/watch.log
+.projectmem/structure.json
+
+# OS / Editor
+.DS_Store
+*.swp
+*.swo
+

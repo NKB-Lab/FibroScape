@@ -1,0 +1,8 @@
+[submodule "backend"]
+	path = backend
+	url = git@github.com:animesh-workplace/umap_plotter_backend.git
+	branch = master
+[submodule "frontend"]
+	path = frontend
+	url = git@github.com:animesh-workplace/umap_plotter.git
+	branch = master
